@@ -1,0 +1,34 @@
+========================================================================
+    GESTURE VIDEO SKIPPER - SETUP & RUN COMMANDS
+========================================================================
+
+STEP 1: Open your Terminal, Command Prompt, or PowerShell.
+
+STEP 2: Navigate to your project folder where app.py is saved:
+    cd path/to/your/project/folder
+
+STEP 3: Install the required frameworks:
+    pip install opencv-python mediapipe pyautogui
+
+STEP 4: Run the application:
+    python app.py
+
+STEP 5: Testing it out:
+    - Keep the terminal app running in the background.
+    - Open Google Chrome or your preferred browser.
+    - Pull up a long video on YouTube.
+    - Click inside the YouTube video area so it has window focus.
+    - Wink deliberately with your right eye to skip forward.
+    - Wink deliberately with your left eye to rewind.
+    - Walk away, lean back, or leave the frame to auto-pause.
+    - Return to your normal viewing distance to auto-resume.
+
+STEP 6: Calibration:
+    - Watch the live Face width value in the camera preview.
+    - Edit pause_face_width_threshold and resume_face_width_threshold in app.py
+      if the walk-away trigger is too sensitive or not sensitive enough.
+
+STEP 7: To stop the script:
+    - Select the OpenCV camera window popup.
+    - Press q on your keyboard.
+========================================================================
