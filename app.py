@@ -57,12 +57,10 @@ class AppConfig:
 
     # Eye Aspect Ratio thresholds
     ear_closed_threshold: float = 0.18
-    ear_open_threshold: float = 0.25
     ear_asymmetry_min: float = 0.06  # min EAR gap between eyes to count as a wink
 
     # Gesture timing
-    debounce_frames: int = 5
-    wink_cooldown_seconds: float = 1.5
+    debounce_frames: int = 1
 
     # Walk-away auto-pause. Face width is normalized screen width (max_x - min_x).
     auto_pause_enabled: bool = True
@@ -162,12 +160,12 @@ class GestureType(Enum):
 
 @dataclass
 class WinkDetector:
-    """Consecutive-frame wink detector with cooldown after each action."""
+    """Frame-debounced wink detector with re-arm after eyes reopen."""
 
     config: AppConfig = field(default_factory=lambda: CONFIG)
     _left_closed_frames: int = 0
     _right_closed_frames: int = 0
-    _last_action_at: float = 0.0
+    _ready: bool = True
 
     def evaluate(
         self, left_ear: float, right_ear: float
@@ -175,24 +173,22 @@ class WinkDetector:
         """
         Evaluate current EAR values and return a gesture if one is confirmed.
 
-        A wink must hold for multiple consecutive frames while the opposite eye
-        stays open. Natural blinks reset the counters before they can trigger.
+        Uses asymmetric EAR (one eye clearly lower than the other) so quick
+        winks register on a single frame. Re-arms once both eyes reopen.
         """
         cfg = self.config
         closed = cfg.ear_closed_threshold
-        open_threshold = cfg.ear_open_threshold
         asymmetry = cfg.ear_asymmetry_min
-        now = time.monotonic()
 
         left_closed = left_ear < closed
         right_closed = right_ear < closed
-        left_open = left_ear > open_threshold
-        right_open = right_ear > open_threshold
 
-        if now - self._last_action_at <= cfg.wink_cooldown_seconds:
+        if not self._ready:
+            if not left_closed and not right_closed:
+                self._ready = True
             return None
 
-        # Natural blinks close both eyes, so reset immediately.
+        # Simultaneous blink - ignore.
         if left_closed and right_closed:
             logger.debug(
                 "Both eyes closed (blink) - L_EAR=%.3f R_EAR=%.3f - ignored",
@@ -205,10 +201,9 @@ class WinkDetector:
 
         gesture: Optional[GestureType] = None
 
-        # Right wink: right eye shut, left eye clearly open.
+        # Right wink: right eye shut, left eye clearly more open.
         if (
             right_closed
-            and left_open
             and (left_ear - right_ear) >= asymmetry
         ):
             self._right_closed_frames += 1
@@ -224,10 +219,9 @@ class WinkDetector:
                 gesture = GestureType.RIGHT_WINK
                 self._right_closed_frames = 0
 
-        # Left wink: left eye shut, right eye clearly open.
+        # Left wink: left eye shut, right eye clearly more open.
         elif (
             left_closed
-            and right_open
             and (right_ear - left_ear) >= asymmetry
         ):
             self._left_closed_frames += 1
@@ -247,7 +241,7 @@ class WinkDetector:
             self._right_closed_frames = 0
 
         if gesture is not None:
-            self._last_action_at = now
+            self._ready = False
             logger.info("Gesture confirmed: %s", gesture.name)
 
         return gesture
@@ -489,7 +483,7 @@ def draw_overlay(
     )
     cv2.putText(
         frame,
-        f"Closed<{config.ear_closed_threshold:.2f}  Open>{config.ear_open_threshold:.2f}  Hold={config.debounce_frames} frames",
+        f"Closed<{config.ear_closed_threshold:.2f}  Asymmetry>={config.ear_asymmetry_min:.2f}",
         (10, 125),
         cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1, cv2.LINE_AA,
     )
@@ -617,4 +611,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
